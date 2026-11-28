@@ -1,49 +1,51 @@
-import axios from 'axios';
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
+import api from '../../services/api';
 import './styles.css';
 
-interface CommentProps{
-    texto: string,
-    id: string
+interface CommentProps {
+  texto: string;
+  id: string;
 }
 
 const Comment: React.FC<CommentProps> = (props) => {
-    const [audio, setAudio] = useState(<div></div>);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [loading, setLoading] = useState(false);
 
-    // IBM Watson Text to Speech
-    function ouvirComentario(){
-        const baseURL = process.env.REACT_APP_API_BASE_URL
-        const apiKey = process.env.REACT_APP_API_KEY
-
-        // Cria a tag de audio com o source da API
-        if(audio.type==='div'){
-            axios.get(baseURL+'/v1/synthesize?accept=audio%2Fogg&text='+encodeURIComponent(props.texto)+'&voice=pt-BR_IsabelaVoice', {
-                auth: {
-                    username: 'apikey',
-                    password: apiKey || ''
-                }
-            }).then(() => {
-                    setAudio(
-                        <audio controls autoPlay hidden id={props.id}>
-                            <source src={baseURL+'/v1/synthesize?accept=audio%2Fogg&text='+encodeURIComponent(props.texto)+'&voice=pt-BR_IsabelaVoice'} type="audio/ogg"></source>
-                        </audio>
-                    )
-                });
-        }else{
-            //Caso já exista o source do áudio, o áudio é tocado
-            let e = document.getElementById(props.id);
-            //@ts-ignore
-            e.play()
-        }
+  // Pede o áudio ao backend, que fala com o IBM Watson usando a chave que
+  // fica só no servidor. O front nunca vê a credencial.
+  async function ouvirComentario() {
+    // Se o áudio já foi carregado antes, apenas toca de novo.
+    if (audioRef.current) {
+      audioRef.current.play();
+      return;
     }
 
-    return (
-        <div className="comentarios">
-            <h3>{props.texto}</h3>
-            <button onClick={()=>ouvirComentario()}>Ouvir</button>
-            {audio}
-        </div>
-    )
-}
+    try {
+      setLoading(true);
+      const response = await api.get('/synthesize', {
+        params: { text: props.texto },
+        responseType: 'blob',
+      });
+
+      const url = URL.createObjectURL(response.data);
+      const audio = new Audio(url);
+      audioRef.current = audio;
+      audio.play();
+    } catch (err) {
+      console.error('Erro ao reproduzir o comentário:', err);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <div className="comentarios">
+      <h3>{props.texto}</h3>
+      <button onClick={ouvirComentario} disabled={loading}>
+        {loading ? 'Carregando...' : 'Ouvir'}
+      </button>
+    </div>
+  );
+};
 
 export default Comment;
